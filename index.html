@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QR Access</title>
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000">
+
+<script>
+if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("service-worker.js");
+}
+</script>
+
+<!-- Librerie -->
+<script src="https://unpkg.com/html5-qrcode"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+
+<style>
+body { background:#f2f2f7; }
+#reader { width:100%; border-radius:20px; overflow:hidden; }
+</style>
+</head>
+
+<body class="p-4">
+
+<h2 class="text-xl font-bold mb-4">Carica Lista Excel</h2>
+
+<input type="file" id="excel-input" accept=".xlsx,.xls" class="mb-4">
+
+<div id="reader"></div>
+
+<script>
+let guestList = [];
+let html5QrCode;
+
+/* === LETTURA EXCEL === */
+document.getElementById('excel-input').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+        const workbook = XLSX.read(evt.target.result, { type: 'binary' });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+
+        let raw = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+
+        guestList = raw.slice(1).map(row => ({
+            ID: row[0],
+            Nome: row[1],
+            Cellulare: String(row[2]).replace(/\s+/g, ""),
+            FM: row[3]
+        }));
+
+        alert("Lista caricata: " + guestList.length + " nomi");
+    };
+    reader.readAsBinaryString(file);
+});
+
+/* === AVVIO CAMERA === */
+html5QrCode = new Html5Qrcode("reader");
+html5QrCode.start(
+    { facingMode: "environment" },
+    { fps: 10, qrbox: 250 },
+    onScanSuccess
+);
+
+/* === MATCHING SOLO NOME + WHATSAPP === */
+function onScanSuccess(decodedText) {
+
+    html5QrCode.pause();
+
+    const qrNome = decodedText.trim();
+
+    const guest = guestList.find(g =>
+        g.Nome.trim().toLowerCase() === qrNome.toLowerCase()
+    );
+
+    if (guest) {
+        alert("OK ENTRA: " + guest.Nome);
+        sendWhatsApp(guest);
+    } else {
+        alert("NON IN LISTA: " + qrNome);
+    }
+
+    html5QrCode.resume();
+}
+
+/* === INVIO WHATSAPP AL GUEST === */
+function sendWhatsApp(guest) {
+
+    const numero = "39" + guest.Cellulare.replace(/\s+/g, "");
+
+    const msg =
+        "Ciao " + guest.Nome + ",%0A" +
+        "grazie per essere venuto all'evento!%0A" +
+        "Ti auguriamo una splendida serata.%0A%0A" +
+        "FM: " + guest.FM + "%0A" +
+        "Ora ingresso: " + new Date().toLocaleTimeString();
+
+    const url = "https://wa.me/" + numero + "?text=" + msg;
+
+    window.open(url, "_blank");
+}
+</script>
+
+</body>
+</html>
